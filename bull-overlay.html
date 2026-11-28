@@ -37,25 +37,16 @@
   .live i { width: 11px; height: 11px; border-radius: 50%; background: #fff; animation: blink 1.2s infinite; } @keyframes blink { 50% { opacity: .25; } }
   body.noside .side { display: none; }
 
-  /* ---------- side panels (outside the picture): thrown darts + checkout ---------- */
-  .side { position: absolute; top: 200px; width: 520px; height: 540px; border-radius: 22px; background: linear-gradient(180deg, #1a0d10, #07070b 65%); border: 3px solid var(--silver); box-shadow: 0 0 0 5px #05060a, 0 18px 40px rgba(0,0,0,.6); overflow: hidden; transition: box-shadow .3s, filter .3s; }
-  .side.a { left: 0; border-left: 16px solid var(--red); } .side.b { right: 0; border-right: 16px solid var(--blue); }
-  .side.dim { filter: brightness(.6) saturate(.8); }
-  .side.on.a { box-shadow: 0 0 0 5px #05060a, 0 0 46px 8px rgba(224,25,43,.75); } .side.on.b { box-shadow: 0 0 0 5px #05060a, 0 0 46px 8px rgba(35,88,230,.75); }
-  .checker { height: 22px; background: repeating-conic-gradient(#e0192b 0 25%, #fff 0 50%) 0 0 / 22px 22px; }
-  .side h4 { margin: 24px 26px 0; font: 700 40px var(--head); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
-  .side .sub { margin: 2px 26px 0; font: 700 22px var(--txt); letter-spacing: .26em; color: #aab3cb; }
-  .darts { display: flex; gap: 14px; margin: 16px 26px 0; }
-  .dart { flex: 1; height: 112px; border-radius: 16px; border: 3px solid #3d4562; background: #04060d; display: flex; align-items: center; justify-content: center; font: 700 62px var(--head); color: #5b6486; }
-  .dart.hit { color: #fff; border-color: #aab4c8; } .dart.T { border-color: #35d07f; color: #7dffb4; } .dart.D { border-color: #ff6b5a; color: #ffa699; } .dart.B { border-color: #ffd23d; color: #ffe27d; } .dart.M { color: #8b95b5; }
-  .sumrow { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 28px 0; font: 700 24px var(--txt); letter-spacing: .2em; color: #aab3cb; }
-  .sumrow b { font: 700 64px/1 var(--head); color: #fff; letter-spacing: 0; }
-  .guide { position: absolute; left: 26px; right: 26px; bottom: 28px; }
-  .guide .gl { font: 700 22px var(--txt); letter-spacing: .28em; color: #aab3cb; margin-bottom: 8px; }
-  .route { display: flex; gap: 12px; min-height: 80px; }
-  .route span { flex: 1; text-align: center; border-radius: 14px; padding: 8px 0; font: 700 50px/1.1 var(--head); background: #fff; color: #10131e; }
-  .route span.T { background: #35d07f; } .route span.D { background: #ff6b5a; } .route span.B { background: #ffd23d; }
-  .route .none { background: none; color: #5b6486; font: 700 28px var(--txt); letter-spacing: .1em; text-align: left; padding: 18px 0 0; }
+  /* ---------- thrown darts + checkout: plain numbers floating next to the picture (no boxes) ---------- */
+  .side { position: absolute; top: 400px; width: 520px; display: flex; flex-direction: column; gap: 10px; transition: opacity .3s; }
+  .side.a { left: 0; align-items: flex-end; text-align: right; } .side.b { right: 0; align-items: flex-start; text-align: left; }
+  .side.dim { opacity: .5; }
+  /* three fixed slots per player: thrown darts in grey, the still-needed checkout darts in red */
+  .thrown { display: flex; gap: 14px; font: 700 88px/1 var(--head); letter-spacing: .01em; }
+  .thrown span { width: 150px; text-align: center; min-height: 90px; -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .thrown span.g { background-image: linear-gradient(180deg, #f1f3f8 8%, #b9bfcd 45%, #7c8497 100%); filter: drop-shadow(0 3px 5px rgba(0,0,0,.85)) drop-shadow(0 0 1px rgba(255,255,255,.35)); }
+  .thrown span.r { background-image: linear-gradient(180deg, #ff6b73 5%, #ff2436 50%, #b30d1c 100%); filter: drop-shadow(0 3px 5px rgba(0,0,0,.85)) drop-shadow(0 0 14px rgba(255,36,54,.55)); }
+  .side.dim .thrown span.r { opacity: .8; }
   #banner { position: absolute; left: 0; right: 0; top: 330px; text-align: center; pointer-events: none; opacity: 0; z-index: 9; }
   #banner.go { animation: ban 3.2s ease forwards; }
   #banner span { display: inline-block; font: 700 300px/1 var(--head); letter-spacing: .05em; color: #fff; text-shadow: 0 0 40px var(--red), 0 0 90px var(--blue), 0 8px 30px rgba(0,0,0,.7); }
@@ -162,18 +153,20 @@
   }
   function fitBig(el, text) { el.textContent = text; el.style.fontSize = (String(text).length > 3 ? 150 : 188) + "px"; }
 
+  // Before the first dart the Autodarts checkout route is shown in red. Each thrown dart takes its slot in grey
+  // while the rest of the route stays red. Without a checkout only the thrown darts show (grey).
   function sidePanel(el, p, d, active, idx) {
-    var dn = active ? (d.darts || []) : [], slots = "";
-    for (var i = 0; i < 3; i++) { var n = dn[i]; slots += '<div class="dart' + (n ? " hit " + segCls(n) : "") + '">' + (n ? esc(n) : "–") + "</div>"; }
-    var last = null;
-    if (!active) (d.recent || []).forEach(function (t) { if (last == null && t.p === idx) last = t.pts; });
-    var g = p.guide && p.guide.length ? p.guide : null;
-    el.className = "side " + (idx ? "b" : "a") + (active ? " on" : " dim");
-    el.innerHTML = '<div class="checker"></div><h4>' + esc(p.name) + '</h4><div class="sub">' + (active ? "AM WURF" : "WARTET") + "</div>" +
-      '<div class="darts">' + slots + "</div>" +
-      '<div class="sumrow"><span>' + (active ? "AUFNAHME" : "LETZTE AUFNAHME") + "</span><b>" + (active ? esc(d.turnPoints || 0) : last == null ? "–" : esc(last)) + "</b></div>" +
-      '<div class="guide"><div class="gl">CHECKOUT</div><div class="route">' + (g ? g.map(function (n) { return '<span class="' + segCls(n) + '">' + esc(n) + "</span>"; }).join("") : '<span class="none">kein Checkout möglich</span>') + "</div></div>";
-    var h = el.querySelector("h4"); var sz = 40; while (h.scrollWidth > 470 && sz > 18) { sz -= 2; h.style.fontSize = sz + "px"; }
+    var dn = active ? (d.darts || []).slice(0, 3) : [], n = dn.length, left = 3 - n;
+    var g = p.guide && p.guide.length ? p.guide.slice() : [];
+    if (g.length > left) g = g.slice(g.length - left); // route not yet shortened by Autodarts
+    var slots = "";
+    for (var i = 0; i < 3; i++) {
+      if (i < n) slots += '<span class="g">' + esc(dn[i]) + "</span>";
+      else if (g[i - n]) slots += '<span class="r">' + esc(g[i - n]) + "</span>";
+      else slots += "<span></span>";
+    }
+    el.className = "side " + (idx ? "b" : "a") + (active ? "" : " dim");
+    el.innerHTML = '<div class="thrown">' + slots + "</div>";
   }
 
   function update() {
