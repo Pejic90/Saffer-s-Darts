@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Balkan Bull – Rahmen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap');
+  /* One frame per browser source. The inside is transparent, so the board / camera shows through.
+     ?form=rund   round frame for the dartboard (default)
+     ?form=eckig  rectangular frame for the camera (e.g. portrait 9:16)
+     ?name=Text   name tag at the bottom (default: none for rund, BALKAN BULL for eckig)
+     ?logo=0      no logo in the name tag
+     ?w=22        frame thickness in percent of the shorter side (default 6) */
+  :root { --red:#d3202f; --blue:#1f56d8; --ring: conic-gradient(from 0deg, var(--red) 0 12.5%, #fff 0 25%, var(--blue) 0 37.5%, #fff 0 50%, var(--red) 0 62.5%, #fff 0 75%, var(--blue) 0 87.5%, #fff 0); }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
+  #f { position: absolute; inset: 0; margin: auto; }
+  .rund #f { aspect-ratio: 1 / 1; height: 100%; max-width: 100%; border-radius: 50%; background: var(--ring);
+    -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - var(--t)), #000 calc(100% - var(--t) + 1px));
+            mask: radial-gradient(circle closest-side, transparent calc(100% - var(--t)), #000 calc(100% - var(--t) + 1px));
+    filter: drop-shadow(0 0 10px rgba(0,0,0,.6)); }
+  .rund #f::after { display: none; }
+  .eckig #f { background: linear-gradient(90deg, var(--red) 0 50%, var(--blue) 0); border-radius: 26px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+            mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; padding: var(--t); box-sizing: border-box; filter: drop-shadow(0 0 10px rgba(0,0,0,.6)); }
+  #tag { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 0); padding: 4px 34px 6px; font: 700 clamp(18px, 4.5vmin, 54px) 'Oswald', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: .1em; color: #fff; background: linear-gradient(90deg, #8e1019, #d3202f 45%, #1f56d8 55%, #12348a); border: 3px solid #e7ebf3; border-radius: 12px; white-space: nowrap; display: none; align-items: center; gap: 14px; }
+  #tag img { height: 1.9em; width: 1.9em; border-radius: 50%; margin: -.5em 0 -.4em -22px; border: 3px solid #e7ebf3; background: #000; }
+  #tag.nologo img { display: none; }
+  #tag.on { display: flex; }
+</style>
+</head>
+<body>
+<div id="f"></div><div id="tag"><img id="tl" src="balkan-bull-logo.png" alt=""><span id="tt"></span></div>
+<script>
+  var q = new URLSearchParams(location.search);
+  var form = q.get("form") === "eckig" ? "eckig" : "rund";
+  document.documentElement.className = form;
+  var thick = Math.max(1, Math.min(30, Number(q.get("w")) || 6));
+  document.getElementById("f").style.setProperty("--t", thick + (form === "rund" ? "%" : "vmin"));
+  var name = q.get("name") != null ? q.get("name") : (form === "eckig" ? "Balkan Bull" : "");
+  var t = document.getElementById("tag");
+  if (name) { document.getElementById("tt").textContent = name; t.classList.add("on"); if (q.get("logo") === "0") t.classList.add("nologo"); }
+</script>
+</body>
+</html>

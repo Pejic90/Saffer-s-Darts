@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Balkan Bull – Stream-Overlay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/12.3.0/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/12.3.0/firebase-firestore-compat.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Rajdhani:wght@600;700&display=swap');
+  :root { --red:#e0192b; --red2:#8e1019; --blue:#2358e6; --silver:#e7ebf3; --head:'Oswald','Arial Narrow',Impact,sans-serif; --txt:'Rajdhani','Arial Narrow',sans-serif; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; color: #fff; font-family: var(--txt); }
+  /* Layout in "board pixels": the picture is 1672 x 941. Left/right of it sit the two side panels. The whole block is
+     scaled to the OBS browser source, so you move and resize it directly in OBS. */
+  #stage { position: absolute; left: 0; top: 0; height: 941px; transform-origin: 0 0; }
+  #wrap { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; }
+  #wrap.show { opacity: 1; }
+  #board { position: absolute; top: 0; width: 1672px; height: 941px; }
+  #board img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .abs.top { transform: translate(-50%, 0); }
+  .abs { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; transform: translate(-50%, -50%); white-space: nowrap; text-shadow: 0 3px 10px rgba(0,0,0,.9); }
+  .nm { font: 700 58px var(--head); text-transform: uppercase; letter-spacing: .04em; }
+  .big { font: 700 214px/1 var(--head); text-shadow: 0 6px 18px rgba(0,0,0,.95); }
+  .halo { position: absolute; width: 420px; height: 420px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: box-shadow .3s, background .3s; }
+  .halo.on { box-shadow: 0 0 0 5px rgba(255,255,255,.9), 0 0 60px 14px rgba(224,25,43,.85); }
+  .halo.dim { background: rgba(0,0,0,.5); }
+  .mode { font: 700 68px/1 var(--head); display: flex; align-items: center; gap: 18px; letter-spacing: .02em; color: #e9edf6; }
+  .modesub { font: 700 29px/1.15 var(--txt); letter-spacing: .12em; color: #d5dbea; text-transform: uppercase; }
+  .sc { font: 700 124px/1 var(--head); color: #e9edf6; text-shadow: 0 6px 16px rgba(0,0,0,.95); }
+  .sc.s { font-size: 80px; }
+  .lab { font: 700 40px/1 var(--head); letter-spacing: .12em; color: #fff; }
+  .lab.s { font-size: 30px; }
+  .pv { font: 700 54px/1 var(--head); color: #f0f2f8; }
+  .pc { font: 600 17px/1 var(--txt); letter-spacing: .18em; color: #b9c2d9; margin-top: 4px; }
+  .live { display: inline-flex; align-items: center; gap: 8px; background: #d6203f; border-radius: 999px; padding: 0 16px; font: 700 22px/32px var(--head); letter-spacing: .12em; }
+  .live i { width: 11px; height: 11px; border-radius: 50%; background: #fff; animation: blink 1.2s infinite; } @keyframes blink { 50% { opacity: .25; } }
+  body.noside .side { display: none; }
+
+  /* ---------- side panels (outside the picture): thrown darts + checkout ---------- */
+  .side { position: absolute; top: 200px; width: 520px; height: 540px; border-radius: 22px; background: linear-gradient(180deg, #1a0d10, #07070b 65%); border: 3px solid var(--silver); box-shadow: 0 0 0 5px #05060a, 0 18px 40px rgba(0,0,0,.6); overflow: hidden; transition: box-shadow .3s, filter .3s; }
+  .side.a { left: 0; border-left: 16px solid var(--red); } .side.b { right: 0; border-right: 16px solid var(--blue); }
+  .side.dim { filter: brightness(.6) saturate(.8); }
+  .side.on.a { box-shadow: 0 0 0 5px #05060a, 0 0 46px 8px rgba(224,25,43,.75); } .side.on.b { box-shadow: 0 0 0 5px #05060a, 0 0 46px 8px rgba(35,88,230,.75); }
+  .checker { height: 22px; background: repeating-conic-gradient(#e0192b 0 25%, #fff 0 50%) 0 0 / 22px 22px; }
+  .side h4 { margin: 24px 26px 0; font: 700 40px var(--head); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+  .side .sub { margin: 2px 26px 0; font: 700 22px var(--txt); letter-spacing: .26em; color: #aab3cb; }
+  .darts { display: flex; gap: 14px; margin: 16px 26px 0; }
+  .dart { flex: 1; height: 112px; border-radius: 16px; border: 3px solid #3d4562; background: #04060d; display: flex; align-items: center; justify-content: center; font: 700 62px var(--head); color: #5b6486; }
+  .dart.hit { color: #fff; border-color: #aab4c8; } .dart.T { border-color: #35d07f; color: #7dffb4; } .dart.D { border-color: #ff6b5a; color: #ffa699; } .dart.B { border-color: #ffd23d; color: #ffe27d; } .dart.M { color: #8b95b5; }
+  .sumrow { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 28px 0; font: 700 24px var(--txt); letter-spacing: .2em; color: #aab3cb; }
+  .sumrow b { font: 700 64px/1 var(--head); color: #fff; letter-spacing: 0; }
+  .guide { position: absolute; left: 26px; right: 26px; bottom: 28px; }
+  .guide .gl { font: 700 22px var(--txt); letter-spacing: .28em; color: #aab3cb; margin-bottom: 8px; }
+  .route { display: flex; gap: 12px; min-height: 80px; }
+  .route span { flex: 1; text-align: center; border-radius: 14px; padding: 8px 0; font: 700 50px/1.1 var(--head); background: #fff; color: #10131e; }
+  .route span.T { background: #35d07f; } .route span.D { background: #ff6b5a; } .route span.B { background: #ffd23d; }
+  .route .none { background: none; color: #5b6486; font: 700 28px var(--txt); letter-spacing: .1em; text-align: left; padding: 18px 0 0; }
+  #banner { position: absolute; left: 0; right: 0; top: 330px; text-align: center; pointer-events: none; opacity: 0; z-index: 9; }
+  #banner.go { animation: ban 3.2s ease forwards; }
+  #banner span { display: inline-block; font: 700 300px/1 var(--head); letter-spacing: .05em; color: #fff; text-shadow: 0 0 40px var(--red), 0 0 90px var(--blue), 0 8px 30px rgba(0,0,0,.7); }
+  #banner.win span { font-size: 170px; }
+  @keyframes ban { 0% { opacity: 0; transform: scale(.6); } 12% { opacity: 1; transform: scale(1.08); } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.04); } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="banner"><span></span></div>
+  <div id="wrap">
+    <div class="side a" id="sa"></div>
+    <div class="side b" id="sb"></div>
+    <div id="board">
+      <img src="balkan-bull-board.webp" alt="">
+      <div class="abs nm" id="na" style="left:455px;top:199px;width:470px"></div>
+      <div class="abs nm" id="nb" style="left:1230px;top:199px;width:470px"></div>
+      <div class="halo" id="ha" style="left:308px;top:473px"></div><div class="halo" id="hb" style="left:1366px;top:473px"></div>
+      <div class="abs big" id="ra" style="left:308px;top:480px"></div><div class="abs big" id="rb" style="left:1366px;top:480px"></div>
+      <div class="abs top" id="mode" style="left:838px;top:272px;flex-direction:column;gap:4px"></div>
+      <div class="abs top" id="score" style="left:838px;top:470px;flex-direction:column;gap:6px;width:520px"></div>
+      <div class="abs" id="fa1" style="left:212px;top:735px;flex-direction:column"></div><div class="abs" id="fa2" style="left:368px;top:735px;flex-direction:column"></div>
+      <div class="abs" id="fb1" style="left:1340px;top:735px;flex-direction:column"></div><div class="abs" id="fb2" style="left:1492px;top:735px;flex-direction:column"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  // URL options:  ?match=<id>  fixed match   ?side=0  only the picture, no side panels   ?hold=15  seconds to stay after the end
+  //               ?demo=1  fake match to place the overlay in OBS
+  var q = new URLSearchParams(location.search);
+  var FIXED = q.get("match") || "", HOLD_MS = (Number(q.get("hold")) || 15) * 1000, DEMO = q.get("demo") === "1";
+  var NOSIDE = q.get("side") === "0";
+  if (NOSIDE) document.body.classList.add("noside");
+  var LIVE_FRESH_MS = 180000, BW = 1672, SIDE = 520, GAP = 24, H = 941;
+
+  var total = NOSIDE ? BW + 40 : SIDE * 2 + GAP * 2 + BW + 40;
+  document.getElementById("board").style.left = (NOSIDE ? 20 : SIDE + GAP + 20) + "px";
+  document.getElementById("sa").style.left = "20px"; document.getElementById("sb").style.right = "20px";
+  document.getElementById("stage").style.width = total + "px";
+  function fit() {
+    var st = document.getElementById("stage"), s = Math.min(innerWidth / total, innerHeight / H);
+    st.style.transform = "scale(" + s + ")";
+    st.style.left = ((innerWidth - total * s) / 2) + "px"; st.style.top = ((innerHeight - H * s) / 2) + "px";
+  }
+  addEventListener("resize", fit); fit();
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var f2 = function (x) { return x == null || isNaN(Number(x)) ? "–" : Number(x).toFixed(2); };
+  var segCls = function (n) { n = String(n); return /^T/.test(n) ? "T" : /^D/.test(n) ? "D" : /^(25|50|B|SB|DB)/.test(n) ? "B" : /^M/.test(n) ? "M" : ""; };
+
+  var S = { live: {} }, shownId = null, lastSeen = 0, bannerTimer = null;
+  var isLive = function (d) { return !!d && d.status === "laufend" && Date.now() - (Number(d.updatedMs) || 0) < LIVE_FRESH_MS; };
+
+  if (DEMO) {
+    var t = 0;
+    setInterval(function () {
+      t++;
+      var mk = function (i, rem) { return { id: null, name: i ? "Marko" : "Balkan Bull", remaining: rem, legs: i ? 1 : 2, sets: i ? 0 : 1, avg: 54.56 - i * 5.1, legAvg: 51.2 + i, legDarts: 9, thrower: (t % 2 === 0) === !i, guide: rem <= 170 ? ["T20", "T20", "D20"] : null, total180: 0 }; };
+      var dn = ["T20", "S5", "D16", "T19", "25", "S1"], n = t % 4;
+      S.live.demo = { id: "demo", status: "laufend", updatedMs: Date.now(), startedMs: 1, leg: 4, set: 2, setsToWin: Number(q.get("sets")) || 0, legsToWin: 3, darts: dn.slice(0, n), turnPoints: n * 22, players: [mk(0, 140), mk(1, 321)], recent: [{ p: 1, pts: 60 }] };
+      update();
+    }, 2000);
+  } else {
+    firebase.initializeApp({ apiKey: "AIzaSyAZCjc8KzYpjBQU0fC_87TPjkM8mXjcx-4", authDomain: "dart-app-a5e80.firebaseapp.com", projectId: "dart-app-a5e80", storageBucket: "dart-app-a5e80.firebasestorage.app", messagingSenderId: "67314819693", appId: "1:67314819693:web:610e52b9507f2e19379564" });
+    firebase.firestore().collection("adl_live").onSnapshot(function (snap) {
+      var old = S.live; S.live = {};
+      snap.forEach(function (d) { var x = d.data(); x.id = d.id; S.live[d.id] = x; });
+      detect(old); update();
+    }, function () {});
+  }
+
+  function pick() {
+    if (FIXED) return S.live[FIXED] || null;
+    var lives = Object.keys(S.live).map(function (k) { return S.live[k]; }).filter(isLive).sort(function (a, b) { return (Number(b.startedMs) || 0) - (Number(a.startedMs) || 0); });
+    if (lives.length) return lives[0];
+    var cur = shownId && S.live[shownId];
+    if (cur && cur.status === "beendet" && Date.now() - lastSeen < HOLD_MS) return cur;
+    return null;
+  }
+
+  function banner(text, win) {
+    var b = $("banner"); b.className = ""; void b.offsetWidth;
+    b.firstChild.textContent = text; b.className = (win ? "win " : "") + "go";
+    clearTimeout(bannerTimer); bannerTimer = setTimeout(function () { b.className = ""; }, 3300);
+  }
+  function detect(old) {
+    var d = shownId && S.live[shownId], o = shownId && old[shownId];
+    if (!d || !o) return;
+    var pa = d.players || [], po = o.players || [];
+    pa.forEach(function (p, i) { if (po[i] && Number(p.total180) > Number(po[i].total180 || 0)) banner("180!", false); });
+    if (o.status === "laufend" && d.status === "beendet" && pa.length === 2) {
+      var w = Number(pa[0].sets) !== Number(pa[1].sets) ? (Number(pa[0].sets) > Number(pa[1].sets) ? pa[0] : pa[1]) : (Number(pa[0].legs) > Number(pa[1].legs) ? pa[0] : pa[1]);
+      setTimeout(function () { banner("Sieg " + w.name, true); }, 600);
+    }
+  }
+
+  // Names are never cut: the font shrinks until the name fits into its banner.
+  function fitName(el, text) {
+    el.textContent = text; var size = 58; el.style.fontSize = size + "px";
+    while (el.scrollWidth > 470 && size > 20) { size -= 2; el.style.fontSize = size + "px"; }
+  }
+  function fitBig(el, text) { el.textContent = text; el.style.fontSize = (String(text).length > 3 ? 150 : 188) + "px"; }
+
+  function sidePanel(el, p, d, active, idx) {
+    var dn = active ? (d.darts || []) : [], slots = "";
+    for (var i = 0; i < 3; i++) { var n = dn[i]; slots += '<div class="dart' + (n ? " hit " + segCls(n) : "") + '">' + (n ? esc(n) : "–") + "</div>"; }
+    var last = null;
+    if (!active) (d.recent || []).forEach(function (t) { if (last == null && t.p === idx) last = t.pts; });
+    var g = p.guide && p.guide.length ? p.guide : null;
+    el.className = "side " + (idx ? "b" : "a") + (active ? " on" : " dim");
+    el.innerHTML = '<div class="checker"></div><h4>' + esc(p.name) + '</h4><div class="sub">' + (active ? "AM WURF" : "WARTET") + "</div>" +
+      '<div class="darts">' + slots + "</div>" +
+      '<div class="sumrow"><span>' + (active ? "AUFNAHME" : "LETZTE AUFNAHME") + "</span><b>" + (active ? esc(d.turnPoints || 0) : last == null ? "–" : esc(last)) + "</b></div>" +
+      '<div class="guide"><div class="gl">CHECKOUT</div><div class="route">' + (g ? g.map(function (n) { return '<span class="' + segCls(n) + '">' + esc(n) + "</span>"; }).join("") : '<span class="none">kein Checkout möglich</span>') + "</div></div>";
+    var h = el.querySelector("h4"); var sz = 40; while (h.scrollWidth > 470 && sz > 18) { sz -= 2; h.style.fontSize = sz + "px"; }
+  }
+
+  function update() {
+    var d = pick(), wrap = $("wrap");
+    if (!d) { wrap.classList.remove("show"); shownId = null; return; }
+    shownId = d.id;
+    if (d.status !== "beendet") lastSeen = Date.now();
+    var pl = d.players || [];
+    if (pl.length < 2) { wrap.classList.remove("show"); return; }
+    var ended = d.status !== "laufend", setsOn = Number(d.setsToWin) > 0 || pl.some(function (p) { return Number(p.sets) > 0; });
+    var act = [!!pl[0].thrower && !ended, !!pl[1].thrower && !ended];
+    fitName($("na"), pl[0].name); fitName($("nb"), pl[1].name);
+    fitBig($("ra"), pl[0].remaining); fitBig($("rb"), pl[1].remaining);
+    $("ha").className = "halo" + (act[0] ? " on" : act[1] ? " dim" : ""); $("hb").className = "halo" + (act[1] ? " on" : act[0] ? " dim" : "");
+    // top: 501 + mode text (replaces the baked-in text of the picture)
+    var legsTxt = d.legsToWin ? "Best of " + (Number(d.legsToWin) * 2 - 1) + " Legs" : "";
+    $("mode").innerHTML = '<div class="mode">501' + (ended ? "" : '<span class="live"><i></i>LIVE</span>') + "</div>" + (setsOn
+      ? '<div class="modesub">Set ' + esc(d.set || 1) + " · Leg " + esc(d.leg || 1) + (Number(d.setsToWin) > 0 ? "<br>Erster bis " + esc(d.setsToWin) + " Sets (" + esc(d.legsToWin || "?") + " Legs)" : "") + "</div>"
+      : '<div class="modesub">' + esc(legsTxt) + " · Leg " + esc(d.leg || 1) + "</div>");
+    $("score").style.top = (setsOn ? 440 : 490) + "px";
+    // middle: sets (+ legs) or legs
+    var row = function (a, label, b, small) { return '<div style="display:flex;align-items:center;justify-content:center;gap:' + (small ? 36 : 60) + 'px"><span class="sc' + (small ? " s" : "") + '" style="min-width:' + (small ? 80 : 130) + 'px">' + esc(a) + '</span><span class="lab' + (small ? " s" : "") + '">' + label + '</span><span class="sc' + (small ? " s" : "") + '" style="min-width:' + (small ? 80 : 130) + 'px">' + esc(b) + "</span></div>"; };
+    $("score").innerHTML = setsOn ? row(pl[0].sets || 0, "SETS", pl[1].sets || 0, false) + row(pl[0].legs, "LEGS", pl[1].legs, true) : row(pl[0].legs, "LEGS", pl[1].legs, false);
+    // bottom plates: match average and leg average
+    var cell = function (v, c) { return '<div class="pv">' + v + '</div><div class="pc">' + c + "</div>"; };
+    $("fa1").innerHTML = cell(f2(pl[0].avg), "Ø MATCH"); $("fa2").innerHTML = cell(pl[0].legAvg == null ? "–" : Number(pl[0].legAvg).toFixed(1), "Ø LEG");
+    $("fb1").innerHTML = cell(f2(pl[1].avg), "Ø MATCH"); $("fb2").innerHTML = cell(pl[1].legAvg == null ? "–" : Number(pl[1].legAvg).toFixed(1), "Ø LEG");
+    sidePanel($("sa"), pl[0], d, act[0], 0); sidePanel($("sb"), pl[1], d, act[1], 1);
+    wrap.classList.add("show");
+  }
+  setInterval(update, 2000);
+})();
+</script>
+</body>
+</html>
