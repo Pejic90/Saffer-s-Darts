@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Board-Kamera Wechsel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/12.3.0/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/12.3.0/firebase-firestore-compat.min.js"></script>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  .cam { position: absolute; inset: 0; opacity: 0; transition: opacity .45s; }
+  .cam.on { opacity: 1; }
+  .cam iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  #dbg { position: absolute; left: 8px; bottom: 8px; font: 14px Arial; color: #fff; background: rgba(0,0,0,.6); padding: 4px 8px; display: none; }
+</style>
+</head>
+<body>
+<!--
+  Parameter (alles in der URL):
+    a=<VDO.Ninja View-Link Board A>   b=<VDO.Ninja View-Link Board B>   (URL-kodiert: encodeURIComponent)
+    an=Balkan Bull   bn=Ponde          Namen so wie in Autodarts (Teil des Namens genügt, Gross/Klein egal)
+    hold=3                             Sekunden, die das alte Bild nach dem Wechsel noch stehen bleibt
+    match=<ID>                         optional: festes Autodarts-Match
+    debug=1                            zeigt unten links, wer gerade angezeigt wird
+    demo=1                             Test ohne Daten: wechselt alle 4 s
+-->
+<div class="cam" id="ca"><iframe id="fa" allow="autoplay; camera; microphone; fullscreen" allowfullscreen></iframe></div>
+<div class="cam" id="cb"><iframe id="fb" allow="autoplay; camera; microphone; fullscreen" allowfullscreen></iframe></div>
+<div id="dbg"></div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), $ = function (i) { return document.getElementById(i); };
+  var A = q.get("a") || "", B = q.get("b") || "";
+  var AN = (q.get("an") || "").toLowerCase(), BN = (q.get("bn") || "").toLowerCase();
+  var HOLD = (q.get("hold") == null ? 3 : Number(q.get("hold"))) * 1000, FIXED = q.get("match") || "", DEMO = q.get("demo") === "1";
+  var LIVE_FRESH_MS = 180000;
+  if (q.get("debug") === "1") $("dbg").style.display = "block";
+  if (DEMO) { A = A || "data:text/html,<body style='margin:0;background:%23c0392b;color:%23fff;font:700 90px Arial;display:flex;align-items:center;justify-content:center'>Board A"; B = B || "data:text/html,<body style='margin:0;background:%232358e6;color:%23fff;font:700 90px Arial;display:flex;align-items:center;justify-content:center'>Board B"; }
+  if (A) $("fa").src = A; if (B) $("fb").src = B;
+
+  var cur = "a", wanted = "a", timer = null, S = {};
+  function show(side) {
+    if (side === cur && $("c" + side).classList.contains("on")) return;
+    cur = side;
+    $("ca").classList.toggle("on", side === "a");
+    $("cb").classList.toggle("on", side === "b");
+    $("dbg").textContent = "Board " + side.toUpperCase();
+  }
+  function want(side) {
+    if (side === wanted) return;
+    wanted = side; clearTimeout(timer);
+    timer = setTimeout(function () { show(wanted); }, cur === wanted ? 0 : HOLD);
+  }
+  function isLive(d) { return d && d.status === "laufend" && Date.now() - (Number(d.updatedMs) || 0) < LIVE_FRESH_MS; }
+  function has(d, n) { return n && (d.players || []).some(function (p) { return String(p.name || "").toLowerCase().indexOf(n) >= 0; }); }
+  function pick() {
+    if (FIXED) return S[FIXED] || null;
+    var l = Object.keys(S).map(function (k) { return S[k]; }).filter(isLive);
+    var both = l.filter(function (d) { return has(d, AN) && has(d, BN); });
+    var pool = both.length ? both : l;
+    pool.sort(function (a, b) { return (Number(b.startedMs) || 0) - (Number(a.startedMs) || 0); });
+    return pool[0] || null;
+  }
+  function update() {
+    var d = pick(); if (!d) return;
+    var t = (d.players || []).filter(function (p) { return p.thrower; })[0];
+    if (!t) return;
+    var nm = String(t.name || "").toLowerCase();
+    if (AN && nm.indexOf(AN) >= 0) want("a"); else if (BN && nm.indexOf(BN) >= 0) want("b");
+  }
+
+  if (DEMO) {
+    var n = 0; $("ca").classList.add("on");
+    setInterval(function () { n++; wanted = n % 2 ? "b" : "a"; clearTimeout(timer); timer = setTimeout(function () { show(wanted); }, HOLD); }, 4000);
+  } else {
+    $("ca").classList.add("on");
+    firebase.initializeApp({ apiKey: "AIzaSyAZCjc8KzYpjBQU0fC_87TPjkM8mXjcx-4", authDomain: "dart-app-a5e80.firebaseapp.com", projectId: "dart-app-a5e80", storageBucket: "dart-app-a5e80.firebasestorage.app", messagingSenderId: "67314819693", appId: "1:67314819693:web:610e52b9507f2e19379564" });
+    firebase.firestore().collection("adl_live").onSnapshot(function (snap) {
+      S = {}; snap.forEach(function (d) { var x = d.data(); x.id = d.id; S[d.id] = x; });
+      update();
+    }, function () {});
+  }
+})();
+</script>
+</body>
+</html>
